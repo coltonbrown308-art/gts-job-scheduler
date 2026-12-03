@@ -1,3 +1,123 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>GTS Job Scheduler</title><style>body{font-family:system-ui;background:#f4f6f9;color:#182333;margin:0}header{background:#123451;color:white;padding:18px}main{max-width:850px;margin:auto;padding:16px}button,input,select,textarea{font:inherit;padding:10px;border:1px solid #bdc8d3;border-radius:8px;box-sizing:border-box}button{background:#1766a4;color:white;border:0;cursor:pointer}button.secondary{background:#dfe7ee;color:#18334a}.toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:15px}.card{background:white;border-radius:12px;padding:16px;margin:12px 0;box-shadow:0 2px 9px #142b3c12}.grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}.day{background:white;min-height:65px;border-radius:7px;padding:5px;font-size:12px;overflow:hidden}.day strong{display:block}.jobpill{background:#d4e7f8;border-radius:5px;padding:3px;margin-top:3px;display:block;cursor:pointer;overflow-wrap:anywhere}.muted{color:#647487}.fields{display:grid;grid-template-columns:1fr 1fr;gap:12px}label{display:block;font-size:13px;font-weight:600}label input,label select,label textarea{display:block;width:100%;margin-top:5px}dialog{border:0;border-radius:12px;max-width:650px;width:calc(100% - 40px);max-height:85vh;overflow:auto}dialog::backdrop{background:#0008}.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}@media(max-width:540px){.fields{grid-template-columns:1fr}.day{min-height:55px;padding:3px}.jobpill{font-size:10px}} </style></head><body><header><h2 style="margin:0">GTS Job Scheduler</h2><small>Inspection crew calendar</small></header><main><div class="card"><strong id="mode">Local demo — not connected to Supabase</strong><p class="muted" style="margin-bottom:0">Jobs saved here stay in this browser only. Do not use for shared crew scheduling until Supabase is connected.</p></div><div class="toolbar"><button class="secondary" id="prev">◀</button><h2 id="month" style="margin:0;flex:1;text-align:center"></h2><button class="secondary" id="next">▶</button><button id="add">+ Add job</button></div><div class="grid" id="calendar"></div><h3>Upcoming jobs</h3><div id="jobs"></div></main><dialog id="editor"><form id="form"><h2 id="formtitle">New inspection job</h2><div class="fields"><label>Well name and number<input name="well" required placeholder="Smith #3"></label><label>Date and time<input name="when" type="datetime-local" required></label><label>Customer / driller<input name="customer" required></label><label>Contact phone<input name="phone" type="tel"></label><label>Google Maps location link<input name="location" type="url" placeholder="https://maps.google.com/..."></label><label>Tubing size<input name="tubing" placeholder="2-7/8 in."></label><label>Joint count<input name="joints" type="number" min="0"></label><label>Assigned inspector<input name="inspector" placeholder="Inspector name"></label><label>Status<select name="status"><option>Scheduled</option><option>In Progress</option><option>Completed</option></select></label></div><label>Notes<textarea name="notes" rows="3"></textarea></label><div class="actions"><button type="submit">Save job</button><button type="button" class="secondary" id="cancel">Cancel</button><button type="button" id="delete" style="background:#a22;display:none">Delete job</button></div></form></dialog><script>
-const KEY='gts-demo-jobs-v1';let jobs=[];try{jobs=JSON.parse(localStorage.getItem(KEY)||'[]')}catch{};let view=new Date();view.setDate(1);let editing=null;const $=id=>document.getElementById(id);const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));function save(){localStorage.setItem(KEY,JSON.stringify(jobs));render()}function openJob(id){editing=id;const job=jobs.find(j=>j.id===id);$('form').reset();for(const [key,value] of Object.entries(job||{})){const input=$('form').elements.namedItem(key);if(input)input.value=value}$('formtitle').textContent=job?'Edit inspection job':'New inspection job';$('delete').style.display=job?'inline-block':'none';if(!job){const d=new Date();d.setMinutes(d.getMinutes()-d.getTimezoneOffset());$('form').elements.when.value=d.toISOString().slice(0,16)}$('editor').showModal()}function render(){const year=view.getFullYear(),month=view.getMonth();$('month').textContent=view.toLocaleDateString(undefined,{month:'long',year:'numeric'});const start=new Date(year,month,1).getDay(),days=new Date(year,month+1,0).getDate();$('calendar').innerHTML=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(d=>`<div class="muted" style="text-align:center">${d}</div>`).join('')+Array.from({length:start},()=>'<div></div>').join('')+Array.from({length:days},(_,i)=>{const n=i+1,key=`${year}-${String(month+1).padStart(2,'0')}-${String(n).padStart(2,'0')}`;return `<div class="day"><strong>${n}</strong>${jobs.filter(j=>j.when.startsWith(key)).sort((a,b)=>a.when.localeCompare(b.when)).map(j=>`<span class="jobpill" data-id="${esc(j.id)}">${esc(j.when.slice(11,16))} ${esc(j.well)}</span>`).join('')}</div>`}).join('');const upcoming=[...jobs].sort((a,b)=>a.when.localeCompare(b.when));$('jobs').innerHTML=upcoming.length?upcoming.map(j=>`<div class="card"><strong>${esc(j.well)}</strong> — ${esc(j.status)}<p>${esc(j.when.replace('T',' '))} · ${esc(j.inspector||'Unassigned')}</p><p>${esc(j.customer)} · ${esc(j.tubing)} · ${esc(j.joints)} joints</p>${j.phone?`<a href="tel:${encodeURIComponent(j.phone)}">Call contact</a> `:''}${/^https:\/\//i.test(j.location||'')?`<a href="${esc(j.location)}" target="_blank" rel="noopener noreferrer">Open map</a>`:''}<div class="actions"><button data-id="${esc(j.id)}">View / Edit</button></div></div>`).join(''):'<p class="muted">No jobs yet. Tap Add job to create one.</p>'}document.addEventListener('click',e=>{const b=e.target.closest('[data-id]');if(b)openJob(b.dataset.id)});$('add').onclick=()=>openJob(null);$('prev').onclick=()=>{view.setMonth(view.getMonth()-1);render()};$('next').onclick=()=>{view.setMonth(view.getMonth()+1);render()};$('cancel').onclick=()=>$('editor').close();$('form').onsubmit=e=>{e.preventDefault();const data=Object.fromEntries(new FormData(e.target).entries());if(editing){jobs=jobs.map(j=>j.id===editing?{...data,id:editing}:j)}else jobs.push({...data,id:crypto.randomUUID()});$('editor').close();save()};$('delete').onclick=()=>{if(editing&&confirm('Delete this job?')){jobs=jobs.filter(j=>j.id!==editing);$('editor').close();save()}};render();
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GTS Job Scheduler</title>
+<style>
+body{font-family:system-ui;background:#f4f6f9;color:#182333;margin:0}header{background:#123451;color:white;padding:18px}main{max-width:850px;margin:auto;padding:16px}
+button,input,select,textarea{font:inherit;padding:10px;border:1px solid #bdc8d3;border-radius:8px;box-sizing:border-box}
+button{background:#1766a4;color:white;border:0;cursor:pointer}button:disabled{opacity:.5}button.secondary{background:#dfe7ee;color:#18334a}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:15px}.card{background:white;border-radius:12px;padding:16px;margin:12px 0;box-shadow:0 2px 9px #142b3c12}
+.grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}.day{background:white;min-height:65px;border-radius:7px;padding:5px;font-size:12px;overflow:hidden}
+.day strong{display:block}.jobpill{background:#d4e7f8;border-radius:5px;padding:3px;margin-top:3px;display:block;cursor:pointer;overflow-wrap:anywhere}
+.muted{color:#647487}.fields{display:grid;grid-template-columns:1fr 1fr;gap:12px}label{display:block;font-size:13px;font-weight:600}
+label input,label select,label textarea{display:block;width:100%;margin-top:5px}dialog{border:0;border-radius:12px;max-width:650px;width:calc(100% - 40px);max-height:85vh;overflow:auto}
+dialog::backdrop{background:#0008}.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}.error{color:#a22}
+@media(max-width:540px){.fields{grid-template-columns:1fr}.day{min-height:55px;padding:3px}.jobpill{font-size:10px}}
+</style></head><body>
+<header><h2 style="margin:0">GTS Job Scheduler</h2><small>Inspection crew calendar</small></header>
+<main>
+<section id="loginPanel" class="card" hidden><h2>Employee sign in</h2>
+<form id="loginForm"><div class="fields"><label>Email<input id="email" type="email" autocomplete="username" required></label><label>Password<input id="password" type="password" autocomplete="current-password" required></label></div>
+<div class="actions"><button id="signIn" type="submit">Sign in</button></div></form><p id="loginMessage" class="error" role="alert"></p></section>
+<section id="appPanel" hidden>
+<div class="card"><div class="toolbar"><strong id="signedInAs"></strong><button class="secondary" id="signOut">Sign out</button><button class="secondary" id="refresh">Refresh jobs</button></div>
+<p id="message" role="status" class="muted">Loading jobs…</p></div>
+<div class="toolbar"><button class="secondary" id="prev">◀</button><h2 id="month" style="margin:0;flex:1;text-align:center"></h2><button class="secondary" id="next">▶</button><button id="add">+ Add job</button></div>
+<div class="grid" id="calendar"></div><h3>Upcoming jobs</h3><div id="jobs"></div>
+</section></main>
+<dialog id="editor"><form id="form"><h2 id="formtitle">New inspection job</h2><div class="fields">
+<label>Well name and number<input name="well" required placeholder="Smith #3"></label>
+<label>Date and time<input name="when" type="datetime-local" required></label>
+<label>Customer / driller<input name="customer" required></label>
+<label>Contact phone<input name="phone" type="tel"></label>
+<label>Google Maps location link<input name="location" type="url" placeholder="https://maps.google.com/..."></label>
+<label>Tubing size<input name="tubing" placeholder="2-7/8 in."></label>
+<label>Joint count<input name="joints" type="number" min="0"></label>
+<label>Assigned inspector<input name="inspector" placeholder="Inspector name"></label>
+<label>Status<select name="status"><option>Scheduled</option><option>In Progress</option><option>Completed</option></select></label>
+</div><label>Notes<textarea name="notes" rows="3"></textarea></label>
+<div class="actions"><button id="saveJob" type="submit">Save job</button><button type="button" class="secondary" id="cancel">Cancel</button></div></form></dialog>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script>
+'use strict';
+const URL='https://fkwvnzjisabozcswfxpk.supabase.co';
+const KEY='sb_publishable_ULrae5M-JkqSi0c5MZ1PpQ_9yfOh989';
+const $=id=>document.getElementById(id);
+const allowed=['gts_colton@outlook.com','gts_matt@outlook.com','gts_inspection@outlook.com'];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;','\'':'&#39;'}[c]));
+const localDateTime=d=>{const z=new Date(d);if(Number.isNaN(z.getTime()))return '';const off=z.getTimezoneOffset();return new Date(z.getTime()-off*60000).toISOString().slice(0,16)};
+let client,jobs=[],view=new Date(),editing=null,activeUser=null;
+view.setDate(1);
+function msg(t,isError=false){$('message').textContent=t;$('message').className=isError?'error':'muted'}
+function displayJob(row){return {id:row.id,well:row.Well_Name||'',when:row.scheduled_at?localDateTime(row.scheduled_at):'',customer:row.Customer_name||'',phone:row.Contact_phone||'',location:row.Location_link||'',tubing:row.Tubing_Size||'',joints:row.Joint_count??'',inspector:row.Assigned_Inspector||'',status:row.Status||'Scheduled',notes:row.notes||''}}
+function dbJob(d){return {Well_Name:d.well,Customer_name:d.customer,Contact_phone:d.phone||null,Location_link:d.location||null,Tubing_Size:d.tubing||null,Joint_count:d.joints===''?null:Number(d.joints),scheduled_at:new Date(d.when).toISOString(),Assigned_Inspector:d.inspector||null,Status:d.status,notes:d.notes||null,Updated_by:activeUser.email}}
+async function loadJobs(){
+ msg('Loading jobs…');
+ const {data,error}=await client.from('jobs').select('id,Well_Name,Customer_name,Contact_phone,Location_link,Tubing_Size,Joint_count,scheduled_at,Assigned_Inspector,Status,notes').order('scheduled_at',{ascending:true}).limit(1000);
+ if(error){msg('Could not load jobs: '+error.message,true);return}
+ jobs=(data||[]).map(displayJob);render();msg('Jobs synced with GTS database.');
+}
+function openJob(id){
+ editing=id;const j=jobs.find(x=>String(x.id)===String(id));$('form').reset();
+ for(const [k,v] of Object.entries(j||{})){const field=$('form').elements.namedItem(k);if(field)field.value=v}
+ $('formtitle').textContent=j?'Edit inspection job':'New inspection job';
+ if(!j)$('form').elements.when.value=localDateTime(new Date());
+ $('editor').showModal();
+}
+function render(){
+ const year=view.getFullYear(),month=view.getMonth();$('month').textContent=view.toLocaleDateString(undefined,{month:'long',year:'numeric'});
+ const start=new Date(year,month,1).getDay(),days=new Date(year,month+1,0).getDate();
+ $('calendar').innerHTML=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(d=>`<div class="muted" style="text-align:center">${d}</div>`).join('')+
+ Array.from({length:start},()=>'<div></div>').join('')+
+ Array.from({length:days},(_,i)=>{const n=i+1,key=`${year}-${String(month+1).padStart(2,'0')}-${String(n).padStart(2,'0')}`;
+ return `<div class="day"><strong>${n}</strong>${jobs.filter(j=>j.when.startsWith(key)).sort((a,b)=>a.when.localeCompare(b.when)).map(j=>`<span class="jobpill" data-id="${esc(j.id)}">${esc(j.when.slice(11,16))} ${esc(j.well)}</span>`).join('')}</div>`}).join('');
+ const sorted=[...jobs].filter(j=>j.when).sort((a,b)=>a.when.localeCompare(b.when));
+ $('jobs').innerHTML=sorted.length?sorted.map(j=>`<div class="card"><strong>${esc(j.well)}</strong> — ${esc(j.status)}
+ <p>${esc(j.when.replace('T',' '))} · ${esc(j.inspector||'Unassigned')}</p>
+ <p>${esc(j.customer)} · ${esc(j.tubing)} · ${esc(j.joints)} joints</p>
+ ${j.notes?`<p>${esc(j.notes)}</p>`:''}
+ ${j.phone?`<a href="tel:${esc(j.phone.replace(/[^+0-9]/g,''))}">Call contact</a> `:''}
+ ${/^https:\/\/[^ ]+$/i.test(j.location)?`<a href="${esc(j.location)}" target="_blank" rel="noopener noreferrer">Open map</a>`:''}
+ <div class="actions"><button data-id="${esc(j.id)}">View / Edit</button></div></div>`).join(''):'<p class="muted">No scheduled jobs yet. Tap Add job to create one.</p>';
+}
+function showSession(user){
+ activeUser=user&&allowed.includes((user.email||'').toLowerCase())?user:null;
+ $('loginPanel').hidden=!!activeUser;$('appPanel').hidden=!activeUser;
+ if(activeUser){$('signedInAs').textContent='Signed in: '+activeUser.email;loadJobs()}
+ else{jobs=[];$('loginMessage').textContent=user?'This email is not authorized for the GTS scheduler.':''}
+}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-id]');if(b&&activeUser)openJob(b.dataset.id)});
+$('add').onclick=()=>openJob(null);
+$('prev').onclick=()=>{view.setMonth(view.getMonth()-1);render()};
+$('next').onclick=()=>{view.setMonth(view.getMonth()+1);render()};
+$('cancel').onclick=()=>$('editor').close();
+$('refresh').onclick=()=>loadJobs();
+$('signOut').onclick=async()=>{const {error}=await client.auth.signOut();if(error)msg(error.message,true);else showSession(null)};
+$('loginForm').onsubmit=async e=>{
+ e.preventDefault();$('signIn').disabled=true;$('loginMessage').textContent='Signing in…';
+ try{const {data,error}=await client.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value});
+ if(error)throw error; if(!allowed.includes((data.user.email||'').toLowerCase())){await client.auth.signOut();throw Error('This email is not authorized.')}
+ $('password').value='';$('loginMessage').textContent='';showSession(data.user)
+ }catch(err){$('loginMessage').textContent=err.message}finally{$('signIn').disabled=false}
+};
+$('form').onsubmit=async e=>{
+ e.preventDefault();if(!activeUser)return;
+ const data=Object.fromEntries(new FormData(e.target).entries());
+ if(!Number.isFinite(new Date(data.when).getTime())){alert('Enter a valid date and time.');return}
+ $('saveJob').disabled=true;
+ try{const record=dbJob(data);let result;
+ if(editing!==null)result=await client.from('jobs').update(record).eq('id',editing).select('id');
+ else result=await client.from('jobs').insert(record).select('id');
+ if(result.error)throw result.error;
+ if(!result.data?.length)throw Error('No job was saved. Check employee access rules.');
+ $('editor').close();await loadJobs()
+ }catch(err){alert('Could not save job: '+err.message)}finally{$('saveJob').disabled=false}
+};
+(async()=>{
+ try{
+ if(!window.supabase)throw Error('Supabase library did not load. Check internet connection.');
+ client=window.supabase.createClient(URL,KEY);
+ const {data,error}=await client.auth.getUser();if(error&&error.name!=='AuthSessionMissingError')throw error;
+ showSession(data?.user||null);
+ }catch(err){$('loginPanel').hidden=false;$('loginMessage').textContent='Connection error: '+err.message}
+})();
 </script></body></html>
