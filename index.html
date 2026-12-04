@@ -114,7 +114,7 @@ $('form').onsubmit=async e=>{
 };
 (async()=>{
  try{
- if(!window.supabase)throw Error('Supabase library did not load. Check internet connection.');
+ client=window.supabase.createClient(SUPABASE_URL,KEY);
  client=window.supabase.createClient(URL,KEY);
  const {data,error}=await client.auth.getUser();if(error&&error.name!=='AuthSessionMissingError')throw error;
  showSession(data?.user||null);
